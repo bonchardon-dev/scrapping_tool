@@ -182,5 +182,13 @@ def write_output(
         write_json(items, path, include_meta)
     elif fmt == "html":
         write_html(items, path, topic=topic)
+    elif fmt == "docx":
+        from report_docs import write_docx
+
+        write_docx(items, path, topic=topic)
+    elif fmt == "pdf":
+        from report_docs import write_pdf
+
+        write_pdf(items, path, topic=topic)
     else:
         write_csv(items, path, include_meta)

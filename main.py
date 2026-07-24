@@ -100,10 +100,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     out.add_argument(
         "--format",
         "-f",
-        choices=["csv", "json", "html"],
+        choices=["csv", "json", "html", "docx", "pdf"],
         default="csv",
-        help="Output format: csv, json, or html (a readable report for "
-        "non-programmers). Default csv.",
+        help="Output format: csv, json, html, docx (Word), or pdf. "
+        "html/docx/pdf are readable reports for non-programmers. Default csv.",
     )
     out.add_argument(
         "--core-only",
