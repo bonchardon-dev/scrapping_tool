@@ -20,6 +20,8 @@ class NewsItem:
     link: str
     source: str = ""
     author: str = ""
+    lang: str = ""
+    region: str = ""
 
     def to_row(self) -> dict:
         """Flatten into a serialisable dict with ISO date."""
@@ -27,6 +29,8 @@ class NewsItem:
             "date": self.date.astimezone(timezone.utc).isoformat(),
             "news": " ".join(self.text.split()).strip(),
             "link": self.link,
+            "lang": self.lang,
+            "region": self.region,
             "source": self.source,
             "author": self.author,
         }

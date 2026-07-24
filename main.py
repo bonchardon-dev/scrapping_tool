@@ -25,12 +25,15 @@ Credentials (optional) are read from environment variables:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from dateutil import parser as date_parser
 
+from languages import DEFAULT_LANGUAGES, resolve_editions
 from output import write_output
 from scrapers import GoogleNewsScraper, TelegramScraper, TwitterScraper
 from scrapers.base import NewsItem
@@ -68,6 +71,28 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=int,
         default=200,
         help="Max items per source (default 200).",
+    )
+
+    ml = p.add_argument_group("multi-language tracking")
+    ml.add_argument(
+        "--languages",
+        "-l",
+        default="",
+        help="Comma-separated language codes to track the story in, broken "
+        "down by region (e.g. en,ru,pl,fr,ja). Use 'all' for the default set. "
+        "Enables multi-language mode.",
+    )
+    ml.add_argument(
+        "--story",
+        help="Path to a story JSON file with per-language search queries "
+        "(see stories/*.json). Used to translate the query per language.",
+    )
+    ml.add_argument(
+        "--match-mode",
+        choices=["all", "any"],
+        default="all",
+        help="Title keyword filter: 'all' tokens must match (default) or "
+        "'any' single token is enough.",
     )
 
     out = p.add_argument_group("output")
@@ -142,6 +167,138 @@ def build_scrapers(args: argparse.Namespace, requested: set[str]) -> list:
     return scrapers
 
 
+def load_story(path: str | None) -> dict[str, dict]:
+    """Load per-language queries from a story JSON file.
+
+    Returns a mapping ``lang -> {"query": ..., "match": ...}``. Returns an
+    empty dict when no path is given.
+    """
+    if not path:
+        return {}
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    langs = data.get("languages", {})
+    if not isinstance(langs, dict):
+        raise SystemExit(f"Error: story file {path} has no 'languages' object.")
+    return langs
+
+
+def query_for_lang(lang: str, story: dict[str, dict], fallback: str) -> tuple[str, str]:
+    """Resolve the (query, match) pair for a language.
+
+    Falls back to the CLI --topic when the story has no entry for that language.
+    """
+    entry = story.get(lang)
+    if entry and entry.get("query"):
+        return entry["query"], entry.get("match", "")
+    return fallback, ""
+
+
+def collect_multilang(
+    args: argparse.Namespace,
+    requested: set[str],
+    since: datetime,
+    until: datetime,
+    story: dict[str, dict],
+) -> list[NewsItem]:
+    """Run the requested sources across every requested language/region."""
+    languages = (
+        DEFAULT_LANGUAGES
+        if args.languages.strip().lower() == "all"
+        else [c for c in args.languages.split(",") if c.strip()]
+    )
+    editions = resolve_editions(languages)
+
+    all_items: list[NewsItem] = []
+
+    # News: one query per regional edition.
+    if "news" in requested:
+        for ed in editions:
+            query, match = query_for_lang(ed.lang, story, args.topic)
+            scraper = GoogleNewsScraper(
+                lang=ed.lang,
+                region=ed.region,
+                hl=ed.hl,
+                gl=ed.gl,
+                ceid=ed.ceid,
+                match_mode="any" if match else args.match_mode,
+                match_terms=match,
+                verbose=args.verbose,
+            )
+            try:
+                items = scraper.scrape(query, since, until, limit=args.limit)
+                print(f"  - news [{ed.lang}/{ed.region}]: {len(items)} item(s)")
+                all_items.extend(items)
+            except Exception as exc:
+                print(
+                    f"  - news [{ed.lang}/{ed.region}]: FAILED ({exc})",
+                    file=sys.stderr,
+                )
+
+    # Twitter: one query per language (region-agnostic on the API).
+    if "twitter" in requested:
+        seen_langs: set[str] = set()
+        for ed in editions:
+            if ed.lang in seen_langs:
+                continue
+            seen_langs.add(ed.lang)
+            query, _ = query_for_lang(ed.lang, story, args.topic)
+            scraper = TwitterScraper(
+                bearer_token=os.getenv("TWITTER_BEARER_TOKEN"),
+                lang=ed.lang,
+                region="",
+                verbose=args.verbose,
+            )
+            try:
+                items = scraper.scrape(query, since, until, limit=args.limit)
+                print(f"  - twitter [{ed.lang}]: {len(items)} item(s)")
+                all_items.extend(items)
+            except Exception as exc:
+                print(f"  - twitter [{ed.lang}]: FAILED ({exc})", file=sys.stderr)
+
+    # Telegram: channels are language-agnostic; match against all story
+    # keywords/queries at once using ANY mode so any language can hit.
+    if "telegram" in requested:
+        channels = [c for c in args.telegram_channels.split(",") if c.strip()]
+        combined = " ".join(
+            [args.topic]
+            + [e.get("query", "") for e in story.values()]
+            + [e.get("match", "") for e in story.values()]
+        ).strip()
+        scraper = TelegramScraper(
+            channels=channels,
+            api_id=os.getenv("TELEGRAM_API_ID"),
+            api_hash=os.getenv("TELEGRAM_API_HASH"),
+            verbose=args.verbose,
+        )
+        try:
+            # Use ANY-match so a post in any language can match.
+            items = _scrape_telegram_any(scraper, combined, since, until, args.limit)
+            print(f"  - telegram [multi]: {len(items)} item(s)")
+            all_items.extend(items)
+        except Exception as exc:
+            print(f"  - telegram [multi]: FAILED ({exc})", file=sys.stderr)
+
+    return all_items
+
+
+def _scrape_telegram_any(
+    scraper: TelegramScraper,
+    combined_query: str,
+    since: datetime,
+    until: datetime,
+    limit: int,
+) -> list[NewsItem]:
+    """Telegram scrape using ANY-token matching via monkeypatched matcher."""
+    original = scraper.matches_topic
+    scraper.matches_topic = (  # type: ignore[assignment]
+        lambda text, topic, mode="any": original(text, topic, mode="any")
+    )
+    try:
+        return scraper.scrape(combined_query, since, until, limit=limit)
+    finally:
+        scraper.matches_topic = original  # type: ignore[assignment]
+
+
 def dedupe(items: list[NewsItem]) -> list[NewsItem]:
     seen: set[str] = set()
     unique: list[NewsItem] = []
@@ -167,20 +324,36 @@ def main(argv: list[str] | None = None) -> int:
 
     since, until = resolve_window(args)
 
-    print(
-        f"Scraping topic={args.topic!r} "
-        f"from {since.date()} to {until.date()} "
-        f"across: {', '.join(sorted(requested))}"
-    )
+    multilang = bool(args.languages.strip())
+    story = load_story(args.story)
 
-    all_items: list[NewsItem] = []
-    for scraper in build_scrapers(args, requested):
-        try:
-            items = scraper.scrape(args.topic, since, until, limit=args.limit)
-            print(f"  - {scraper.name}: {len(items)} item(s)")
-            all_items.extend(items)
-        except Exception as exc:  # keep one bad source from killing the run
-            print(f"  - {scraper.name}: FAILED ({exc})", file=sys.stderr)
+    if multilang:
+        langs = (
+            "all -> " + ",".join(DEFAULT_LANGUAGES)
+            if args.languages.strip().lower() == "all"
+            else args.languages
+        )
+        print(
+            f"Tracking story from {since.date()} to {until.date()} "
+            f"across sources: {', '.join(sorted(requested))} | "
+            f"languages: {langs}"
+            + (f" | story: {args.story}" if args.story else "")
+        )
+        all_items = collect_multilang(args, requested, since, until, story)
+    else:
+        print(
+            f"Scraping topic={args.topic!r} "
+            f"from {since.date()} to {until.date()} "
+            f"across: {', '.join(sorted(requested))}"
+        )
+        all_items = []
+        for scraper in build_scrapers(args, requested):
+            try:
+                items = scraper.scrape(args.topic, since, until, limit=args.limit)
+                print(f"  - {scraper.name}: {len(items)} item(s)")
+                all_items.extend(items)
+            except Exception as exc:  # keep one bad source from killing the run
+                print(f"  - {scraper.name}: FAILED ({exc})", file=sys.stderr)
 
     all_items = dedupe(all_items)
     all_items.sort(key=lambda i: i.date, reverse=True)
@@ -191,6 +364,15 @@ def main(argv: list[str] | None = None) -> int:
         fmt=args.format,
         include_meta=not args.core_only,
     )
+
+    if multilang and all_items:
+        print("\nBreakdown by language / region:")
+        counts: dict[tuple[str, str], int] = {}
+        for it in all_items:
+            key = (it.lang or "?", it.region or "-")
+            counts[key] = counts.get(key, 0) + 1
+        for (lang, region), n in sorted(counts.items()):
+            print(f"  {lang:>3} | {region:<16} {n}")
 
     print(f"\nDone. Wrote {len(all_items)} item(s) to {args.output}")
     if not all_items:

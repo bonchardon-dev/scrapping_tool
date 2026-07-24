@@ -25,14 +25,26 @@ class GoogleNewsScraper(BaseScraper):
         self,
         *,
         lang: str = "en",
-        region: str = "US",
+        region: str = "United States",
+        hl: str = "en-US",
+        gl: str = "US",
+        ceid: str = "US:en",
         match_mode: str = "all",
+        match_terms: str | None = None,
         verbose: bool = False,
     ) -> None:
         super().__init__(verbose=verbose)
         self.lang = lang
         self.region = region
+        self.hl = hl
+        self.gl = gl
+        self.ceid = ceid
         self.match_mode = match_mode
+        # Local title filter. When None, the search ``topic`` is used (default,
+        # single-language behaviour). When set (possibly ""), it overrides the
+        # local filter so the full search query is NOT re-applied token-by-token
+        # to titles. An empty string means "keep everything the search returned".
+        self.match_terms = match_terms
 
     def scrape(
         self,
@@ -44,8 +56,10 @@ class GoogleNewsScraper(BaseScraper):
         # Google News supports after:/before: date operators (YYYY-MM-DD).
         query = topic or "news"
         query += f" after:{since.date().isoformat()} before:{until.date().isoformat()}"
-        url = GOOGLE_NEWS_RSS.format(query=quote_plus(query))
-        self.log(f"fetching {url}")
+        url = GOOGLE_NEWS_RSS.format(
+            query=quote_plus(query), hl=self.hl, gl=self.gl, ceid=self.ceid
+        )
+        self.log(f"[{self.lang}/{self.region}] fetching {url}")
 
         feed = feedparser.parse(url)
         if getattr(feed, "bozo", 0) and not feed.entries:
@@ -62,7 +76,8 @@ class GoogleNewsScraper(BaseScraper):
                 source_name = entry.source.title
 
             title = getattr(entry, "title", "").strip()
-            if not self.matches_topic(title, topic):
+            filter_text = topic if self.match_terms is None else self.match_terms
+            if not self.matches_topic(title, filter_text, mode=self.match_mode):
                 continue
 
             items.append(
@@ -72,6 +87,8 @@ class GoogleNewsScraper(BaseScraper):
                     link=getattr(entry, "link", ""),
                     source=f"news:{source_name}" if source_name else "news",
                     author=source_name,
+                    lang=self.lang,
+                    region=self.region,
                 )
             )
 

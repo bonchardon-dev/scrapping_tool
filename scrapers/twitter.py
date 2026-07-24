@@ -29,9 +29,18 @@ RECENT_SEARCH_URL = "https://api.twitter.com/2/tweets/search/recent"
 class TwitterScraper(BaseScraper):
     name = "twitter"
 
-    def __init__(self, bearer_token: str | None = None, *, verbose: bool = False) -> None:
+    def __init__(
+        self,
+        bearer_token: str | None = None,
+        *,
+        lang: str | None = None,
+        region: str = "",
+        verbose: bool = False,
+    ) -> None:
         super().__init__(verbose=verbose)
         self.bearer_token = bearer_token
+        self.lang = lang
+        self.region = region
 
     def scrape(
         self,
@@ -47,7 +56,8 @@ class TwitterScraper(BaseScraper):
             )
             return []
 
-        query = f"{topic} -is:retweet lang:en" if topic else "-is:retweet lang:en"
+        lang_filter = f" lang:{self.lang}" if self.lang else ""
+        query = f"{topic} -is:retweet{lang_filter}".strip() if topic else f"-is:retweet{lang_filter}".strip()
         params = {
             "query": query,
             "max_results": min(max(limit, 10), 100),
@@ -96,6 +106,8 @@ class TwitterScraper(BaseScraper):
                     link=f"https://twitter.com/i/web/status/{tweet_id}",
                     source="twitter",
                     author=str(author),
+                    lang=self.lang or "",
+                    region=self.region,
                 )
             )
 

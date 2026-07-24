@@ -1,0 +1,31 @@
+{
+  "name": "Russian strike on the arms/defense exhibition in Kyiv region (2026-07-24)",
+  "source_article": "https://interfax.com.ua/news/general/1187759.html",
+  "notes": "Per-language search queries for the same story. 'query' is sent to the news/twitter search for that language edition. 'match' is an optional space-separated set of keywords used as a loose ANY-match filter on titles (leave empty to rely on the search query only).",
+  "languages": {
+    "uk": {
+      "query": "удар виставка зброярів Київщина",
+      "match": ""
+    },
+    "en": {
+      "query": "Russian strike Ukrainian arms exhibition Kyiv region",
+      "match": ""
+    },
+    "ru": {
+      "query": "удар выставка оружейников Киевская область",
+      "match": ""
+    },
+    "pl": {
+      "query": "rosyjski atak wystawa zbrojeniowa obwód kijowski",
+      "match": ""
+    },
+    "fr": {
+      "query": "frappe russe exposition armement région Kyiv Ukraine",
+      "match": ""
+    },
+    "ja": {
+      "query": "ロシア ウクライナ 武器 見本市 攻撃 キーウ",
+      "match": ""
+    }
+  }
+}

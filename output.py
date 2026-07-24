@@ -13,7 +13,7 @@ from pathlib import Path
 from scrapers.base import NewsItem
 
 CORE_FIELDS = ["date", "news", "link"]
-ALL_FIELDS = ["date", "news", "link", "source", "author"]
+ALL_FIELDS = ["date", "news", "link", "lang", "region", "source", "author"]
 
 
 def write_csv(items: list[NewsItem], path: str, include_meta: bool = True) -> None:
