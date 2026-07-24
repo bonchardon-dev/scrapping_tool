@@ -22,6 +22,7 @@ LANG_NAMES = {
     "pl": "Polish",
     "fr": "French",
     "ja": "Japanese",
+    "zh": "Chinese",
     "": "Other",
 }
 

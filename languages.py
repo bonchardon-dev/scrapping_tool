@@ -50,10 +50,15 @@ EDITIONS: dict[str, list[Edition]] = {
     "ja": [
         Edition("ja", "Japan", "ja", "JP", "JP:ja"),
     ],
+    "zh": [
+        Edition("zh", "China", "zh-CN", "CN", "CN:zh-Hans"),
+        Edition("zh", "Taiwan", "zh-TW", "TW", "TW:zh-Hant"),
+        Edition("zh", "Hong Kong", "zh-HK", "HK", "HK:zh-Hant"),
+    ],
 }
 
 # Sensible default set when the user asks for "all languages".
-DEFAULT_LANGUAGES = ["en", "ru", "pl", "fr", "ja"]
+DEFAULT_LANGUAGES = ["en", "ru", "pl", "fr", "ja", "zh"]
 
 
 def resolve_editions(languages: list[str]) -> list[Edition]:

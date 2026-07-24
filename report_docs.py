@@ -5,8 +5,8 @@ list every item with its date, headline (clickable link), and source. They are
 meant for non-technical readers, not spreadsheets.
 
 Fonts: PDF output uses the bundled DejaVuSans (Latin + Cyrillic, covers English,
-Russian, Ukrainian, Polish, French) and reportlab's built-in Japanese CID font
-for the Japanese section, so every language renders correctly.
+Russian, Ukrainian, Polish, French) plus reportlab's built-in CJK CID fonts
+(Japanese and Simplified Chinese), so every language renders correctly.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ LANG_NAMES = {
     "pl": "Polish",
     "fr": "French",
     "ja": "Japanese",
+    "zh": "Chinese",
     "": "Other",
 }
 
@@ -52,7 +53,7 @@ def _group(items: list[NewsItem]) -> dict[str, dict[str, list[NewsItem]]]:
 
 def _sorted_langs(grouped: dict) -> list[str]:
     # Known languages first (in a friendly order), "Other" last.
-    order = ["uk", "en", "ru", "pl", "fr", "ja"]
+    order = ["uk", "en", "ru", "pl", "fr", "ja", "zh"]
     known = [c for c in order if c in grouped]
     rest = sorted(c for c in grouped if c not in order and c != "")
     tail = [""] if "" in grouped else []
@@ -186,6 +187,18 @@ def write_pdf(items: list[NewsItem], path: str, topic: str = "") -> None:
         jp_font = "HeiseiKakuGo-W5"
     except Exception:
         jp_font = "DejaVu"
+    try:
+        pdfmetrics.registerFont(UnicodeCIDFont("STSong-Light"))
+        zh_font = "STSong-Light"
+    except Exception:
+        zh_font = jp_font  # Japanese CID font also covers most Han characters
+
+    def cjk_font(lang: str) -> str:
+        if lang == "ja":
+            return jp_font
+        if lang == "zh":
+            return zh_font
+        return "DejaVu"
 
     accent = colors.HexColor("#0f62fe")
     link_col = colors.HexColor("#0f43be")
@@ -207,14 +220,14 @@ def write_pdf(items: list[NewsItem], path: str, topic: str = "") -> None:
     def item_style(lang: str) -> ParagraphStyle:
         return ParagraphStyle(
             f"item_{lang or 'x'}",
-            fontName=jp_font if lang == "ja" else "DejaVu",
+            fontName=cjk_font(lang),
             fontSize=10.5, leading=14, textColor=link_col, spaceAfter=1,
         )
 
     def src_style(lang: str) -> ParagraphStyle:
         return ParagraphStyle(
             f"src_{lang or 'x'}",
-            fontName=jp_font if lang == "ja" else "DejaVu",
+            fontName=cjk_font(lang),
             fontSize=8, textColor=colors.HexColor("#999999"), spaceAfter=6,
         )
 
