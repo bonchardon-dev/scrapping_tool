@@ -15,11 +15,24 @@ from dateutil import parser as date_parser
 
 from .base import BaseScraper, NewsItem
 
-GOOGLE_NEWS_RSS = "https://news.google.com/rss/search?q={query}&hl=en-US&gl=US&ceid=US:en"
+GOOGLE_NEWS_RSS = "https://news.google.com/rss/search?q={query}&hl={hl}&gl={gl}&ceid={ceid}"
 
 
 class GoogleNewsScraper(BaseScraper):
     name = "news"
+
+    def __init__(
+        self,
+        *,
+        lang: str = "en",
+        region: str = "US",
+        match_mode: str = "all",
+        verbose: bool = False,
+    ) -> None:
+        super().__init__(verbose=verbose)
+        self.lang = lang
+        self.region = region
+        self.match_mode = match_mode
 
     def scrape(
         self,

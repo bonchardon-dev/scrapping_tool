@@ -63,13 +63,23 @@ class BaseScraper:
         raise NotImplementedError
 
     @staticmethod
-    def matches_topic(text: str, topic: str) -> bool:
-        """Case-insensitive check that every whitespace token of the topic
-        appears somewhere in ``text``. An empty topic matches everything."""
+    def matches_topic(text: str, topic: str, mode: str = "all") -> bool:
+        """Case-insensitive keyword check against ``text``.
+
+        An empty topic matches everything. With ``mode="all"`` (default) every
+        whitespace token of the topic must appear in ``text``; with
+        ``mode="any"`` a single matching token is enough. ``mode="any"`` is the
+        better choice when tracking one event via several distinctive keywords.
+        """
         if not topic:
             return True
         haystack = text.lower()
-        return all(token in haystack for token in topic.lower().split())
+        tokens = [t for t in topic.lower().split() if t]
+        if not tokens:
+            return True
+        if mode == "any":
+            return any(token in haystack for token in tokens)
+        return all(token in haystack for token in tokens)
 
     @staticmethod
     def in_range(when: datetime, since: datetime, until: datetime) -> bool:
