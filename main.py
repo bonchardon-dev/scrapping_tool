@@ -100,9 +100,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     out.add_argument(
         "--format",
         "-f",
-        choices=["csv", "json"],
+        choices=["csv", "json", "html", "docx", "pdf"],
         default="csv",
-        help="Output format (default csv).",
+        help="Output format: csv, json, html, docx (Word), or pdf. "
+        "html/docx/pdf are readable reports for non-programmers. Default csv.",
     )
     out.add_argument(
         "--core-only",
@@ -358,11 +359,13 @@ def main(argv: list[str] | None = None) -> int:
     all_items = dedupe(all_items)
     all_items.sort(key=lambda i: i.date, reverse=True)
 
+    report_topic = args.topic or (Path(args.story).stem if args.story else "")
     write_output(
         all_items,
         args.output,
         fmt=args.format,
         include_meta=not args.core_only,
+        topic=report_topic,
     )
 
     if multilang and all_items:
