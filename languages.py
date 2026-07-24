@@ -58,7 +58,7 @@ EDITIONS: dict[str, list[Edition]] = {
 }
 
 # Sensible default set when the user asks for "all languages".
-DEFAULT_LANGUAGES = ["en", "ru", "pl", "fr", "ja", "zh"]
+DEFAULT_LANGUAGES = ["uk", "en", "ru", "pl", "fr", "ja", "zh"]
 
 
 def resolve_editions(languages: list[str]) -> list[Edition]:
